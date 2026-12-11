@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8f1fb">
+<meta name="robots" content="noindex">
+<title>Massage Minute</title>
+<!--
+  Massage Minute: a birthday gift from Randy to Lynzee (2026-11-24).
+  Single self-contained file, hosted on GitHub Pages. Data lives on each phone and syncs to a Google Sheet
+  through a Google Apps Script web app (see apps-script/Code.gs). External requests: Google Fonts (optional)
+  and the Apps Script sync URL.
+  Credits:
+  - The body map was drawn from scratch for this app. It borrows the region-id + intensity-fill pattern
+    from react-body-highlighter (MIT, github.com/giavinh79/react-body-highlighter). No paths were copied.
+  - The wake-lock + timestamp-timer pattern comes from om.samueleiche.com (MIT). No code was copied.
+  - Technique tips are written in our own words. They are not medical advice.
+  Test hook: add ?speed=60 to the URL to run the clock 60x faster.
+  Setup link: add #key=YOUR-PASSPHRASE to the URL once on each phone to connect the shared diary.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f8f1fb; --bg2:#efe2f7; --card:#fdf9ff; --ink:#2a1433; --ink2:#5e4870; --line:#e2cfec;
+  --rose:#b5123a; --rose-d:#8a0c2c; --apricot:#b98ae6; --coral:#9b4fd1; --plum:#3d1250; --gold:#e8a33d;
+  --off:#f1e6f6; --base:#e6d6ee; --h1:#d9c2f5; --h2:#9b4fd1; --h3:#d4143c;
+  --serif:"Fraunces",Georgia,"Times New Roman",serif;
+  --sans:"Nunito",ui-rounded,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r:22px; --shadow:0 6px 24px rgba(61,18,80,.10),0 1px 3px rgba(61,18,80,.08);
+  --navh:72px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.4}
+body{background:radial-gradient(120% 60% at 50% -10%,#ead2f7 0%,var(--bg) 55%) fixed}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.wrap{max-width:480px;margin:0 auto;padding:16px 16px calc(var(--navh) + 28px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:var(--serif);margin:0;letter-spacing:-.01em}
+h1{font-size:30px;font-weight:800}
+h2{font-size:22px;font-weight:700;margin:22px 0 10px}
+h3{font-size:18px;font-weight:600}
+.muted{color:var(--ink2)}
+.small{font-size:14px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;margin:12px 0}
+.row{display:flex;gap:10px;align-items:center}
+.between{justify-content:space-between}
+.hide{display:none!important}
+
+/* header */
+.top{display:flex;align-items:center;gap:12px;margin:4px 0 6px}
+.top .grow{flex:1}
+.logo{width:46px;height:46px;border-radius:16px;background:linear-gradient(135deg,#8e44c9,#b5123a);display:grid;place-items:center;font-size:26px;box-shadow:0 6px 16px rgba(181,18,58,.35);transform:rotate(-6deg)}
+.tag{font-size:14px;color:var(--ink2);margin-top:2px}
+.syncdot{min-height:36px;padding:0 10px;border-radius:999px;background:var(--bg2);font-size:13px;font-weight:800;color:var(--ink2);display:flex;align-items:center;gap:4px;flex:none}
+.bday{position:relative;overflow:hidden;padding-right:70px!important;background:linear-gradient(120deg,#3d1250,#b5123a 60%,#9b4fd1);color:#fff;border-radius:var(--r);padding:16px 18px;margin:12px 0;box-shadow:var(--shadow)}
+.bday b{font-family:var(--serif);font-size:21px;display:block}
+.bday span{opacity:.92;font-size:15px}
+.bday::after{content:"🎂";position:absolute;right:14px;top:10px;font-size:40px;animation:bob 3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-5px) rotate(6deg)}}
+
+/* segmented + chips */
+.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pill{min-height:56px;border-radius:18px;background:var(--bg2);font-weight:800;font-size:18px;border:2px solid transparent;transition:transform .15s}
+.pill:active{transform:scale(.96)}
+.pill.on{background:var(--rose);color:#fff;box-shadow:0 6px 14px rgba(181,18,58,.35)}
+.pill small{display:block;font-size:12px;font-weight:600;opacity:.85}
+.stepper{display:flex;align-items:center;gap:6px;justify-content:center;margin-top:10px}
+.stepper .sbtn{width:52px;height:52px;border-radius:50%;background:var(--bg2);font-size:26px;font-weight:800}
+.stepper .val{min-width:110px;text-align:center;font-family:var(--serif);font-size:28px;font-weight:700}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg2);border-radius:18px;padding:4px;gap:4px}
+.seg button{min-height:52px;border-radius:14px;font-weight:800}
+.seg button.on{background:#fff;box-shadow:0 2px 8px rgba(61,18,80,.15);color:var(--rose-d)}
+.hint{font-size:14px;color:var(--ink2);margin:8px 2px 0}
+
+/* body map */
+.mapcard{padding:10px 6px 6px}
+svg.body{width:100%;height:auto;display:block;touch-action:manipulation}
+svg.body .base{fill:var(--base)}
+svg.body .rg{stroke:#c9b0d8;stroke-width:1.2;transition:fill .25s}
+svg.body .tap{cursor:pointer}
+svg.body .tap:focus{outline:none;stroke:var(--rose);stroke-width:2.5}
+svg.body .glow{stroke:#fff;stroke-width:2.2;animation:glow 1.6s ease-in-out infinite}
+@keyframes glow{50%{stroke:#f3c6ff;stroke-width:3.4}}
+svg.body .pop{animation:pop .35s ease-out}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
+svg.body .rg{transform-box:fill-box;transform-origin:center}
+svg.body .spine{stroke:#9d84b0;stroke-width:1.6;stroke-dasharray:1.5 5;stroke-linecap:round;fill:none;pointer-events:none}
+svg.body .lbl{font-family:var(--sans);font-size:15px;font-weight:800;fill:var(--ink2);letter-spacing:.12em}
+.legend{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin:4px 0 2px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:5px;vertical-align:-2px;margin-right:4px;border:1px solid #c9b0d8}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{min-height:44px;padding:8px 14px;border-radius:999px;background:var(--off);border:1.5px solid var(--line);font-weight:700;font-size:15px;display:inline-flex;align-items:center;gap:6px;transition:transform .12s}
+.chip:active{transform:scale(.95)}
+.chip.l1{background:var(--h1);border-color:#b996e6}
+.chip.l2{background:var(--h2);border-color:#7e3bb3;color:#2a1433}
+.chip.l3{background:var(--h3);border-color:#a50e2f;color:#fff}
+.chip.sel{background:var(--rose);border-color:var(--rose-d);color:#fff}
+
+/* plan list */
+.plan .pr{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.plan .pr:last-child{border-bottom:0}
+.plan .nm{flex:1;font-weight:800}
+.plan .nm small{display:block;font-weight:600;color:var(--ink2);font-size:13px}
+.plan .mins{font-family:var(--serif);font-weight:700;font-size:22px;min-width:64px;text-align:right}
+.heatbtn{min-height:44px;padding:6px 12px;border-radius:14px;font-weight:800;font-size:14px}
+.heatbtn.l1{background:var(--h1)}.heatbtn.l2{background:var(--h2)}.heatbtn.l3{background:var(--h3);color:#fff}
+.mini-step{display:flex;gap:6px}
+.mini-step button{width:46px;height:46px;border-radius:14px;background:var(--bg2);font-size:22px;font-weight:800}
+.meter{height:12px;border-radius:999px;background:var(--bg2);overflow:hidden;margin:10px 0 4px}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--apricot),var(--rose));border-radius:999px;transition:width .3s}
+.empty{text-align:center;padding:18px 8px;color:var(--ink2)}
+.empty .big{font-size:40px;display:block;margin-bottom:4px}
+
+.cta{width:100%;min-height:66px;border-radius:22px;background:linear-gradient(135deg,#b5123a,#7a2fb8);color:#fff;font-weight:800;font-size:21px;box-shadow:0 10px 24px rgba(181,18,58,.35);letter-spacing:.01em;transition:transform .15s,opacity .2s}
+.cta:active{transform:scale(.98)}
+.cta:disabled{opacity:.45;box-shadow:none}
+.ghost{min-height:52px;border-radius:18px;background:var(--bg2);font-weight:800;padding:0 16px}
+.ghost.sm{min-height:44px;font-size:15px}
+.music{background:#1f1a17;color:#fff}
+.music b{color:#1ed760}
+.btnrow{display:flex;gap:10px;margin:12px 0}
+.btnrow>*{flex:1}
+input.txt{width:100%;min-height:52px;border-radius:16px;border:1.5px solid var(--line);background:#fff;padding:0 14px;font:inherit;color:var(--ink)}
+input.txt:focus{outline:2px solid var(--rose);border-color:transparent}
+
+/* nav */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(253,249,255,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs .in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav.tabs button{height:var(--navh);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;font-weight:800;color:var(--ink2)}
+nav.tabs button span{font-size:24px;transition:transform .2s}
+nav.tabs button.on{color:var(--rose-d)}
+nav.tabs button.on span{transform:translateY(-3px) scale(1.12)}
+
+/* guide */
+details{background:var(--card);border-radius:18px;box-shadow:var(--shadow);margin:10px 0;overflow:hidden}
+summary{list-style:none;padding:16px;font-weight:800;font-size:17px;display:flex;gap:10px;align-items:center;min-height:56px;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";margin-left:auto;font-size:22px;color:var(--rose);transition:transform .2s}
+details[open] summary::after{transform:rotate(45deg)}
+details .bd{padding:0 16px 16px;color:var(--ink)}
+details .bd p{margin:6px 0}
+details .bd ul{margin:6px 0;padding-left:20px}
+details .bd li{margin:4px 0}
+.avoid{color:#a50e2f;font-weight:700}
+
+/* history */
+.hist{display:flex;gap:12px;align-items:flex-start}
+.hist .mini{width:112px;flex:none;background:var(--bg);border-radius:14px;padding:4px}
+.hist .meta{flex:1;min-width:0}
+.hearts{color:var(--rose);font-size:18px;letter-spacing:1px}
+.hearts .o{color:#dccbe6}
+.note{background:var(--bg);border-radius:12px;padding:8px 10px;margin-top:6px;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.favs{font-size:13px;color:var(--ink2);margin-top:4px}
+.del{font-size:13px;color:var(--ink2);text-decoration:underline;padding:8px 0 0;min-height:32px}
+
+/* stats */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:14px;position:relative;overflow:hidden}
+.tile .v{font-family:var(--serif);font-size:32px;font-weight:800;line-height:1.1}
+.tile .k{font-size:13px;font-weight:700;color:var(--ink2)}
+.tile .e{position:absolute;right:10px;top:8px;font-size:24px;opacity:.9}
+.tile.wide{grid-column:span 2}
+.bars .b{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px;font-weight:700}
+.bars .b span:first-child{width:118px;flex:none}
+.bars .b .t{flex:1;height:12px;background:var(--bg2);border-radius:999px;overflow:hidden}
+.bars .b .t i{display:block;height:100%;background:linear-gradient(90deg,var(--apricot),var(--rose))}
+.bars .b em{font-style:normal;width:52px;text-align:right;color:var(--ink2)}
+.badges{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.badge{background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:12px 6px;text-align:center}
+.badge .ic{font-size:30px;display:block;height:38px}
+.badge b{font-size:13px;display:block;line-height:1.2}
+.badge small{font-size:11px;color:var(--ink2);display:block;margin-top:3px;line-height:1.25}
+.badge.locked{background:transparent;box-shadow:none;border:1.5px dashed var(--line)}
+.badge.locked .ic{filter:grayscale(1);opacity:.35}
+.toggle{display:flex;align-items:center;justify-content:space-between;min-height:56px;border-bottom:1px dashed var(--line);font-weight:700}
+.toggle:last-of-type{border-bottom:0}
+.sw{width:58px;height:34px;border-radius:999px;background:#d9c6e6;position:relative;transition:background .2s;flex:none}
+.sw::after{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw.on{background:var(--rose)}
+.sw.on::after{transform:translateX(24px)}
+
+/* overlays */
+.overlay{position:fixed;inset:0;z-index:50;overflow-y:auto;background:var(--bg)}
+.toast{position:fixed;left:50%;bottom:calc(var(--navh) + 20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--plum);color:#fff;padding:12px 18px;border-radius:16px;font-weight:700;font-size:15px;opacity:0;transition:all .3s;z-index:90;max-width:90vw;text-align:center;pointer-events:none;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+body.insession .toast{top:calc(10px + env(safe-area-inset-top));bottom:auto}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.banner{background:#fff0c9;color:#5a3d00;border-radius:14px;padding:10px 12px;font-size:14px;font-weight:700;margin:10px 0}
+.speedtag{position:fixed;bottom:4px;left:8px;z-index:99;background:#222;color:#ffd54a;font-size:11px;padding:3px 8px;border-radius:8px;font-weight:800}
+
+/* session */
+#session{--sbg:#f8f1fb;--sink:#2a1433;--sink2:#5e4870;--scard:#fdf9ff;--sring:#eadcf3;--sbtn:#efe2f7;background:var(--sbg);color:var(--sink);transition:background .5s,color .5s}
+#session.candle{--sbg:#120818;--sink:#f2d6ff;--sink2:#b996d0;--scard:#21102a;--sring:#3a1d45;--sbtn:#2c1638;
+  background:radial-gradient(90% 50% at 50% 30%,#2a0f2e 0%,#120818 70%)}
+.sx{max-width:480px;margin:0 auto;min-height:100%;min-height:100dvh;display:flex;flex-direction:column;padding:10px 16px calc(14px + env(safe-area-inset-bottom))}
+.sbar{display:flex;gap:8px;align-items:center}
+.sbar button{min-height:46px;padding:0 14px;border-radius:16px;background:var(--sbtn);font-weight:800;font-size:15px;color:var(--sink)}
+.sbar .grow{flex:1}
+.sbtnlink{min-height:46px;padding:0 14px;border-radius:16px;background:var(--sbtn);font-weight:800;font-size:15px;color:var(--sink);display:flex;align-items:center;text-decoration:none}
+.now{text-align:center;margin-top:4px}
+.now .lab{font-size:13px;font-weight:800;letter-spacing:.14em;color:var(--sink2)}
+.now h2{font-size:32px;margin:0;color:var(--sink)}
+.heatlab{display:inline-block;margin-top:6px;padding:3px 12px;border-radius:999px;font-size:13px;font-weight:800;background:var(--h1);color:#2a1433}
+.heatlab.l2{background:var(--h2)}.heatlab.l3{background:var(--h3);color:#fff}
+.ringwrap{position:relative;width:min(60vw,240px,27vh);aspect-ratio:1;margin:8px auto 0}
+.ringwrap svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ringwrap .trk{stroke:var(--sring)}
+.ringwrap .prg{stroke:url(#rg);transition:stroke-dashoffset .4s linear}
+.ringwrap.soon .prg{animation:soon 1s ease-in-out infinite}
+@keyframes soon{50%{opacity:.55}}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ringtxt .t{font-family:var(--serif);font-weight:800;font-size:min(14vw,58px,7vh);line-height:1;font-variant-numeric:tabular-nums;color:var(--sink)}
+.ringtxt .u{font-size:14px;font-weight:800;color:var(--sink2);margin-top:4px}
+.ringtxt .paused{font-size:14px;font-weight:800;color:var(--rose);margin-top:6px;animation:soon 1.4s infinite}
+#session.candle .ringtxt .paused{color:#ff5c7a}
+.total{text-align:center;margin:4px 0 0;font-weight:800;font-size:19px}
+.total span{color:var(--sink2);font-weight:700;font-size:15px}
+.cues{margin:8px 0 0;display:flex;flex-direction:column;gap:6px}
+.cue{background:var(--scard);border-radius:14px;padding:7px 12px;font-size:15px;line-height:1.3;font-weight:600;display:flex;gap:10px;align-items:flex-start}
+.cue i{font-style:normal;flex:none}
+.cue.av{color:#a50e2f}
+#session.candle .cue.av{color:#ff8fa3}
+.flip{background:linear-gradient(120deg,#d9c2f5,#9b4fd1);color:#2a1433;border-radius:14px;padding:10px 12px;font-weight:800;text-align:center;animation:pop .5s}
+.up{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.up::-webkit-scrollbar{display:none}
+.up .u{flex:none;background:var(--scard);border-radius:14px;padding:6px 12px;font-size:14px;font-weight:800;color:var(--sink)}
+.up .u b{display:block;font-size:12px;color:var(--sink2);font-weight:700}
+.up .u.cur{outline:2px solid var(--rose)}
+.up .u.fl{background:transparent;border:1.5px dashed var(--sink2)}
+.ctrls{margin-top:auto;padding-top:8px;display:grid;grid-template-columns:1fr 1.2fr 1fr 1.2fr;gap:8px}
+.cbtn{min-height:76px;border-radius:24px;background:var(--sbtn);font-size:28px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--sink)}
+.cbtn small{font-size:12px;font-weight:800;color:var(--sink2);margin-top:2px}
+.cbtn.main{background:linear-gradient(135deg,#b5123a,#7a2fb8);color:#fff;font-size:32px}
+.cbtn.main small{color:#fff;opacity:.9}
+.plus{font-size:22px;background:#e3cff5}
+#session.candle .plus{background:#4a1a3a}
+.cbtn:active{transform:scale(.97)}
+
+/* review */
+.rv{max-width:480px;margin:0 auto;padding:24px 16px 40px;text-align:center;position:relative}
+.rv h1{font-size:34px;margin-top:6px;animation:pop .6s}
+.big-emoji{font-size:64px;display:block;animation:bob 2.4s ease-in-out infinite}
+.heartrate{display:flex;justify-content:center;gap:6px;margin:12px 0}
+.heartrate button{width:58px;height:58px;font-size:38px;color:#dccbe6;transition:transform .15s,color .15s;line-height:1}
+.heartrate button.on{color:var(--rose);transform:scale(1.08)}
+.heartrate button:active{transform:scale(1.3)}
+textarea{width:100%;min-height:90px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);padding:12px;font:inherit;color:var(--ink);resize:vertical}
+textarea:focus{outline:2px solid var(--rose);border-color:transparent}
+.newbadges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+.newbadges .badge{animation:pop .6s both;min-width:110px}
+.fx{position:fixed;inset:0;pointer-events:none;z-index:80;overflow:hidden}
+.fx span{position:absolute;bottom:-40px;animation:floatup linear forwards}
+@keyframes floatup{to{transform:translateY(-115vh) rotate(var(--rot));opacity:0}}
+.askbg{position:fixed;inset:0;z-index:95;background:rgba(30,8,40,.5);display:grid;place-items:center;padding:20px}
+.askbox{background:var(--card);color:var(--ink);border-radius:22px;padding:18px;max-width:360px;width:100%;box-shadow:var(--shadow);font-weight:700}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="speedtag" class="speedtag hide"></div>
+
+<div class="wrap">
+  <header class="top">
+    <div class="logo" aria-hidden="true">💆‍♀️</div>
+    <div class="grow">
+      <h1>Massage Minute</h1>
+      <div class="tag">You set the vibe. He follows the clock.</div>
+    </div>
+    <button class="syncdot hide" id="syncDot" aria-label="Shared diary status"></button>
+  </header>
+  <div id="storeWarn" class="banner hide">Heads up: this browser won't save data between visits. Connect the shared diary in Stats, or use Copy log to keep a backup.</div>
+
+  <!-- SETUP -->
+  <section id="tab-setup">
+    <div id="bday" class="bday hide"><b>Happy Birthday, Lynzee</b><span>Unlimited massages, on demand. Pick your spots and hand him the phone.</span></div>
+    <div id="resumeCard" class="card hide"><div class="row between"><div><b>A massage is paused</b><div class="small muted">Pick up right where you left off.</div></div><button class="ghost sm" id="resumeBtn">Resume ▶</button></div></div>
+
+    <h2>How long tonight?</h2>
+    <div class="presets" id="presets">
+      <button class="pill" data-min="5">5<small>quickie</small></button>
+      <button class="pill" data-min="10">10<small>sweet spot</small></button>
+      <button class="pill" data-min="15">15<small>treat me</small></button>
+      <button class="pill" data-min="custom">✎<small>custom</small></button>
+    </div>
+    <div class="stepper" id="customStep">
+      <button class="sbtn" data-d="-5" aria-label="5 minutes less">−</button>
+      <div class="val"><span id="totalVal">10</span> min</div>
+      <button class="sbtn" data-d="5" aria-label="5 minutes more">+</button>
+    </div>
+
+    <h2>Where do you want some love?</h2>
+    <div class="seg" id="modeSeg">
+      <button data-mode="heat">🔥 Heat mode</button>
+      <button data-mode="time">⏱ Time mode</button>
+    </div>
+    <p class="hint" id="modeHint"></p>
+    <div class="card mapcard">
+      <div id="map"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="chips" id="chips"></div>
+
+    <h2 class="row between"><span>Your plan</span><button class="ghost sm" id="clearBtn">Clear</button></h2>
+    <div class="card">
+      <div id="summary"></div>
+      <div class="plan" id="plan"></div>
+    </div>
+
+    <div class="btnrow">
+      <a class="ghost music" id="musicBtn1" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">▶&nbsp;<b>Music</b></a>
+    </div>
+    <button class="cta" id="startBtn">Start massage 💆‍♀️</button>
+    <p class="hint" style="text-align:center">Tip: start the music first, then prop the phone up where he can see it.</p>
+  </section>
+
+  <!-- GUIDE -->
+  <section id="tab-guide" class="hide">
+    <h2>The guide for him</h2>
+    <p class="muted small">Quick basics so every minute counts. These are friendly tips, not medical advice.</p>
+    <div id="guide"></div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="tab-history" class="hide">
+    <h2>Massage diary</h2>
+    <div id="history"></div>
+  </section>
+
+  <!-- STATS -->
+  <section id="tab-stats" class="hide">
+    <h2>Massage stats</h2>
+    <div id="stats"></div>
+    <h2>Badges</h2>
+    <div class="badges" id="badges"></div>
+    <h2>Shared diary</h2>
+    <div class="card" id="syncCard"></div>
+    <h2>Settings &amp; backup</h2>
+    <div class="card" id="settings"></div>
+    <div class="btnrow">
+      <button class="ghost" id="exportBtn">📋 Copy log</button>
+      <button class="ghost" id="importBtn">⬆ Import log</button>
+    </div>
+    <div class="btnrow"><button class="ghost sm" id="resetBtn">Reset this phone</button></div>
+    <input type="file" id="importFile" accept="application/json,.json,.txt" class="hide">
+    <p class="hint" style="text-align:center">Made with love by Randy · 11.24.2026</p>
+  </section>
+</div>
+
+<nav class="tabs" aria-label="Sections"><div class="in">
+  <button data-tab="setup" class="on"><span>🪷</span>Setup</button>
+  <button data-tab="guide"><span>📖</span>Guide</button>
+  <button data-tab="history"><span>💌</span>Diary</button>
+  <button data-tab="stats"><span>✨</span>Stats</button>
+</div></nav>
+
+<!-- SESSION OVERLAY -->
+<div id="session" class="overlay hide" role="dialog" aria-label="Massage in progress">
+  <div class="sx">
+    <div class="sbar">
+      <button id="themeBtn" aria-label="Toggle candlelight">🕯 Candle</button>
+      <a id="musicBtn2" class="sbtnlink" target="_blank" rel="noopener">▶ Music</a>
+      <div class="grow"></div>
+      <button id="endBtn">End</button>
+    </div>
+    <div id="wakeWarn" class="banner hide"></div>
+    <div class="now" aria-live="polite">
+      <div class="lab">now: area <span id="sStep"></span></div>
+      <h2 id="sArea">Shoulders</h2>
+      <span id="sHeat" class="heatlab"></span>
+    </div>
+    <div class="ringwrap" id="ringwrap">
+      <svg viewBox="0 0 240 240" aria-hidden="true">
+        <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b98ae6"/><stop offset="1" stop-color="#b5123a"/></linearGradient></defs>
+        <circle class="trk" cx="120" cy="120" r="108" fill="none" stroke-width="16"/>
+        <circle class="prg" id="sRing" cx="120" cy="120" r="108" fill="none" stroke-width="16" stroke-linecap="round" stroke-dasharray="678.58" stroke-dashoffset="0"/>
+      </svg>
+      <div class="ringtxt"><div class="t" id="sTime">5:00</div><div class="u">left on this area</div><div class="paused hide" id="sPaused">paused</div></div>
+    </div>
+    <div class="total" id="sTotal"></div>
+    <div class="cues" id="sCues"></div>
+    <div class="up" id="sUp"></div>
+    <div class="ctrls">
+      <button class="cbtn" id="backBtn" aria-label="Back">⏮<small>back</small></button>
+      <button class="cbtn main" id="pauseBtn" aria-label="Pause">⏸<small>pause</small></button>
+      <button class="cbtn" id="skipBtn" aria-label="Skip">⏭<small>skip</small></button>
+      <button class="cbtn plus" id="plusBtn">+1<small>more here</small></button>
+    </div>
+  </div>
+</div>
+
+<!-- REVIEW OVERLAY -->
+<div id="review" class="overlay hide" role="dialog" aria-label="Rate your massage">
+  <div class="rv">
+    <span class="big-emoji">🫠</span>
+    <h1>Ahhh. Done.</h1>
+    <p class="muted" id="rvSub"></p>
+    <div class="newbadges" id="rvBadges"></div>
+    <div class="card" style="text-align:left">
+      <h3 style="text-align:center">How was it?</h3>
+      <div class="heartrate" id="rvHearts"></div>
+      <p class="small muted" style="text-align:center;margin:0" id="rvHeartLab">Tap the hearts</p>
+    </div>
+    <div class="card" style="text-align:left">
+      <h3>Best part?</h3>
+      <p class="small muted" style="margin:4px 0 0">Tap your favorite area(s).</p>
+      <div class="chips" id="rvFavs"></div>
+    </div>
+    <div class="card" style="text-align:left">
+      <h3>Note to Randy <span class="small muted">(optional)</span></h3>
+      <textarea id="rvNote" placeholder="More shoulders next time, less tickly feet…" maxlength="600"></textarea>
+    </div>
+    <button class="cta" id="rvSave">Save to diary 💌</button>
+  </div>
+</div>
+
+<div id="ask" class="askbg hide" role="dialog" aria-modal="true"><div class="askbox"><p id="askMsg"></p><div class="btnrow"><button class="ghost" id="askNo">Cancel</button><button class="cta" id="askYes" style="min-height:52px;font-size:17px">Yes</button></div></div></div>
+<div class="fx" id="fx"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== Config ===== */
+const SPOTIFY_PLAYLIST_URL = "https://open.spotify.com/playlist/REPLACE_ME"; // Randy: paste the playlist link here
+const SYNC_URL = "https://script.google.com/macros/s/AKfycbxYATiV4sx7h5l87G9q4YcK-ZHkMl_btmbIk8SGKFgLRll0unwTeIBj2Dw_t_gSertMdA/exec";       // Randy: paste the Apps Script Web app URL here
+const SPEED = Math.max(1, Number(new URLSearchParams(location.search).get("speed")) || 1); // test hook
+const KEY = "massageMinute.v1";
+
+/* ===== Areas ===== */
+const AREAS = {
+  neck:       {name:"Neck", cues:["Slow strokes from the hairline down to the shoulders, back and sides only","Pinch and roll the muscles beside the spine, never the spine itself","!Nothing on the front of the throat"]},
+  shoulders:  {name:"Shoulders", cues:["Knead the tops of the shoulders like soft dough","Thumbs make slow circles along the edge of the shoulder blades","!Firm and steady on knots, never jabby. Ask: more or less?"]},
+  upperBack:  {name:"Upper back", cues:["Long palm glides up either side of the spine, then fan out over the shoulders","Thumb circles on the muscle ridge beside the spine","!Stay off the spine bones. Work the muscle, not the bone"]},
+  lowerBack:  {name:"Lower back", cues:["Palms flat, slow sweeps outward from the spine","Heel of the hand makes gentle circles beside the spine","!Go light just under the ribs (kidneys), no deep pressing"]},
+  glutes:     {name:"Glutes", cues:["Heel of the hand or forearm in big, slow circles","Lean in with steady pressure. This big muscle loves it","!Stay off the tailbone"]},
+  hamstrings: {name:"Hamstrings", cues:["Long strokes from just above the knee up toward the hip","Knead with alternating hands, like kneading bread","!Skip the back of the knee, light touch only"]},
+  calves:     {name:"Calves", cues:["Glide up from the ankle toward the knee","Squeeze and gently jiggle the calf loose","!Never press into the back of the knee"]},
+  feet:       {name:"Feet", cues:["Thumbs walk up the sole from heel to toes","Knuckles make slow circles in the arch","!Firm, confident grip. Too light feels tickly"]},
+  thighs:     {name:"Front thighs", cues:["Long strokes from the knee up toward the hip","Gentle kneading on the front and outer thigh","!Avoid the kneecap and the inner groin crease"]},
+  arms:       {name:"Arms", cues:["Long strokes from the wrist up toward the shoulder","Gently wring the forearm like a soft towel","!Easy on the inner elbow and inner upper arm"]},
+  hands:      {name:"Hands", cues:["Thumbs press slow circles into her palm","Slide down each finger with a tiny tug at the tip","!Light on the wrist. Slow beats strong"]},
+  collarbones:{name:"Chest & collarbones", cues:["Fingertips glide outward just under the collarbones","Slow circles at the front of the shoulder","!Light pressure, stay above the chest"]},
+  face:       {name:"Face", cues:["Thumbs glide from the middle of the forehead out to the temples","Tiny circles at the temples and along the jaw","!Feather-light. Never press on the eyes"]},
+  scalp:      {name:"Scalp", cues:["Fingertips spread wide, slow circles all over","Small handfuls of hair: lift gently at the roots and release","!Ask before oil goes anywhere near her hair"]},
+};
+const ORDER = ["neck","shoulders","upperBack","lowerBack","glutes","hamstrings","calves","feet","thighs","arms","hands","collarbones","face","scalp"];
+const FACE_DOWN = new Set(["neck","shoulders","upperBack","lowerBack","glutes","hamstrings","calves","feet"]);
+const HEAT_LAB = ["", "a little", "more please", "focus here 🔥"];
+const HEAT_W = [0, 1, 2, 3.5];
+
+/* ===== Body shapes (drawn for this app; left-side shapes flagged m=true are mirrored) ===== */
+const P = (d, m) => ({t:"p", d, m});
+const E = (cx, cy, rx, ry, m) => ({t:"e", cx, cy, rx, ry, m});
+const BASE = [
+  E(100,42,24,28), P("M90,64 L110,64 L112,90 L88,90Z"),
+  P("M88,88 C76,90 62,94 58,104 C60,130 64,160 68,180 C68,196 66,206 66,216 L134,216 C134,206 132,196 132,180 C136,160 140,130 142,104 C138,94 124,90 112,88Z"),
+  P("M58,102 C48,116 46,140 46,160 C44,185 40,205 37,228 L52,231 C56,206 62,186 64,162 C66,142 68,124 70,110Z", true),
+  E(44,244,9,14,true),
+  P("M66,212 L100,212 C100,250 98,285 96,320 C96,345 94,370 93,398 L79,398 C76,370 74,345 75,320 C70,285 64,250 66,212Z", true),
+  P("M79,396 L93,396 C95,404 97,412 95,418 C91,423 76,423 73,417 C73,409 77,402 79,396Z", true),
+];
+const NECK = P("M91,70 L109,70 L111,88 L89,88Z");
+const SHOULDER = P("M88,90 C76,91 64,94 58,103 C57,108 60,112 66,111 L86,101Z", true);
+const ARM = P("M57,112 C49,124 47,142 46,160 C44,185 40,205 37,226 L52,229 C56,206 62,186 64,162 C65,145 66,128 68,116Z", true);
+const HAND = E(44,244,9,14,true);
+const FOOT = P("M79,396 L93,396 C95,404 97,412 95,418 C91,423 76,423 73,417 C73,409 77,402 79,396Z", true);
+const VIEWS = {
+  front: {
+    scalp:[P("M76,44 C74,22 88,13 100,13 C112,13 126,22 124,44 C120,34 110,30 100,30 C90,30 80,34 76,44Z")],
+    face:[E(100,50,19,19)], neck:[NECK], shoulders:[SHOULDER],
+    collarbones:[P("M86,102 L114,102 L132,108 C133,114 132,120 130,124 L70,124 C68,120 67,114 68,108Z")],
+    arms:[ARM], hands:[HAND],
+    thighs:[P("M68,222 L99,222 C99,255 98,285 96,312 L76,312 C72,285 67,252 68,222Z", true)],
+    feet:[FOOT],
+  },
+  back: {
+    scalp:[E(100,42,24,28)], neck:[NECK], shoulders:[SHOULDER],
+    upperBack:[P("M86,101 L114,101 L134,110 C136,132 134,152 132,170 L68,170 C66,152 64,132 66,110Z")],
+    lowerBack:[P("M68,172 L132,172 C132,188 133,200 134,212 L66,212 C67,200 68,188 68,172Z")],
+    arms:[ARM], hands:[HAND],
+    glutes:[P("M67,214 L99,214 L99,252 C88,258 74,256 69,246 C66,236 66,224 67,214Z", true)],
+    hamstrings:[P("M70,252 C78,259 92,261 99,257 C99,277 98,295 96,314 L76,314 C73,294 70,272 70,252Z", true)],
+    calves:[P("M76,326 L95,326 C96,348 95,372 93,394 L80,394 C77,372 74,348 76,326Z", true)],
+    feet:[FOOT],
+  }
+};
+const mirrorD = d => d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (_, x, y) => `${200 - x},${y}`);
+function shapeHTML(s, attrs){
+  const one = (sp, mir) => sp.t === "p"
+    ? `<path d="${mir ? mirrorD(sp.d) : sp.d}" ${attrs}/>`
+    : `<ellipse cx="${mir ? 200 - sp.cx : sp.cx}" cy="${sp.cy}" rx="${sp.rx}" ry="${sp.ry}" ${attrs}/>`;
+  return one(s, false) + (s.m ? one(s, true) : "");
+}
+/* opts: fill(area)->color, glow(area)->bool, interactive, pop(area) */
+function bodySVG(opts){
+  const o = Object.assign({fill:()=> "var(--off)", glow:()=>false, interactive:false, pop:null, label:"Body map"}, opts);
+  let out = `<svg class="body" viewBox="0 0 400 448" role="${o.interactive ? "group" : "img"}" aria-label="${o.label}">`;
+  ["front","back"].forEach((v, vi) => {
+    out += `<g transform="translate(${vi * 200},0)">`;
+    BASE.forEach(s => out += shapeHTML(s, 'class="base"'));
+    for (const [a, shapes] of Object.entries(VIEWS[v])) {
+      const nm = AREAS[a].name;
+      const cls = ["rg", o.interactive ? "tap" : "", o.glow(a) ? "glow" : "", o.pop === a ? "pop" : ""].join(" ");
+      const extra = o.interactive ? `role="button" tabindex="0" aria-label="${nm}"` : "";
+      shapes.forEach(s => out += shapeHTML(s, `class="${cls}" data-area="${a}" fill="${o.fill(a)}" ${extra}`));
+    }
+    if (v === "back") out += `<line class="spine" x1="100" y1="98" x2="100" y2="210"/>`;
+    out += `<text class="lbl" x="100" y="444" text-anchor="middle">${v}</text></g>`;
+  });
+  return out + "</svg>";
+}
+const HEAT_FILL = ["var(--off)", "#d9c2f5", "#9b4fd1", "#d4143c"];
+function ramp(t){
+  if (!(t > 0)) return "#f1e6f6";
+  const stops = [[0,[221,200,246]],[0.5,[155,79,209]],[1,[212,20,60]]];
+  t = Math.min(1, Math.max(0, t));
+  let i = t <= .5 ? 0 : 1; const [t0,c0] = stops[i], [t1,c1] = stops[i+1];
+  const k = (t - t0) / (t1 - t0);
+  return `rgb(${c0.map((c,j)=>Math.round(c + (c1[j]-c)*k)).join(",")})`;
+}
+
+/* ===== Storage (localStorage with in-memory fallback) ===== */
+let storageOK = true;
+const DEFAULT_SYNC = () => ({key:"", last:0, dirty:[], tombs:[]});
+const DEFAULT_DB = () => ({sessions:[], badges:{}, settings:{sound:true, vibrate:true, candle:false}, draft:{total:10, mode:"heat", heat:{}, minutes:{}}, active:null, sync:DEFAULT_SYNC()});
+function loadDB(){
+  try {
+    localStorage.setItem(KEY + ".test", "1"); localStorage.removeItem(KEY + ".test");
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return DEFAULT_DB();
+    const d = JSON.parse(raw), def = DEFAULT_DB();
+    return Object.assign(def, d, {settings:Object.assign(def.settings, d.settings||{}), draft:Object.assign(def.draft, d.draft||{}), sync:Object.assign(def.sync, d.sync||{})});
+  } catch (e) { storageOK = false; return DEFAULT_DB(); }
+}
+const DB = loadDB();
+function save(){
+  if (!storageOK) return;
+  try { localStorage.setItem(KEY, JSON.stringify(DB)); }
+  catch (e) { storageOK = false; $("#storeWarn").classList.remove("hide"); }
+}
+
+/* ===== Helpers ===== */
+function ask(msg, yes = "Yes"){
+  return new Promise(res => {
+    const bg = document.getElementById("ask");
+    document.getElementById("askMsg").textContent = msg; document.getElementById("askYes").textContent = yes;
+    bg.classList.remove("hide");
+    const done = v => { bg.classList.add("hide"); document.getElementById("askYes").onclick = document.getElementById("askNo").onclick = null; res(v); };
+    document.getElementById("askYes").onclick = () => done(true);
+    document.getElementById("askNo").onclick = () => done(false);
+  });
+}
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let toastT;
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(()=>t.classList.remove("show"), 2600); }
+const fmt = ms => { const s = Math.max(0, Math.ceil(ms/1000)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; };
+const minsLabel = m => m >= 60 ? `${Math.floor(m/60)} h${m%60 ? " " + m%60 + " min" : ""}` : `${m} min`;
+const MUSIC_READY = !!SPOTIFY_PLAYLIST_URL && !SPOTIFY_PLAYLIST_URL.includes("REPLACE_ME");
+function openMusic(e){ if (!MUSIC_READY) { e.preventDefault(); toast("Randy's still curating the playlist 🎶"); } }
+function burst(n = 28, chars = ["💗","💖","🌸","✨","💆‍♀️","🪷"]){
+  const fx = $("#fx");
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("span");
+    s.textContent = chars[i % chars.length];
+    s.style.left = Math.random()*100 + "vw";
+    s.style.fontSize = (18 + Math.random()*22) + "px";
+    s.style.setProperty("--rot", (Math.random()*80-40) + "deg");
+    s.style.animationDuration = (2.4 + Math.random()*2.2) + "s";
+    s.style.animationDelay = (Math.random()*0.8) + "s";
+    fx.appendChild(s); setTimeout(()=>s.remove(), 5600);
+  }
+}
+
+/* ===== Audio (generated chimes, no files) ===== */
+let actx = null;
+function audioInit(){
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) { actx = null; }
+}
+function bell(freq, at, dur = 2.4, vol = .22){
+  const t = actx.currentTime + at;
+  [[1, vol], [2.76, vol*.28], [5.4, vol*.08]].forEach(([mult, g]) => {
+    const o = actx.createOscillator(), gn = actx.createGain();
+    o.type = "sine"; o.frequency.value = freq * mult;
+    gn.gain.setValueAtTime(0.0001, t);
+    gn.gain.exponentialRampToValueAtTime(g, t + 0.015);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + dur / (mult > 1 ? mult*.6 : 1));
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + dur + .1);
+  });
+}
+function chime(kind){
+  if (DB.settings.sound && actx) {
+    try {
+      if (actx.state === "suspended") actx.resume();
+      if (kind === "end") { [523.25, 659.25, 783.99, 1046.5].forEach((f,i)=>bell(f, i*.32, 3.2, .2)); }
+      else { bell(659.25, 0); bell(987.77, .2, 2.6, .16); }
+    } catch (e) {}
+  }
+  if (DB.settings.vibrate && navigator.vibrate) { try { navigator.vibrate(kind === "end" ? [120,80,120,80,260] : [70]); } catch (e) {} }
+}
+
+/* ===== Wake lock ===== */
+let wakeLock = null;
+async function wakeOn(){
+  const warn = $("#wakeWarn");
+  if (!("wakeLock" in navigator)) { warn.textContent = "This browser can't keep the screen awake. Set auto-lock to Never for now, or tap the screen now and then."; warn.classList.remove("hide"); return; }
+  try { wakeLock = await navigator.wakeLock.request("screen"); warn.classList.add("hide"); }
+  catch (e) { warn.textContent = "Couldn't keep the screen awake (low battery mode?). Tap the screen now and then."; warn.classList.remove("hide"); }
+}
+function wakeOff(){ try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+
+/* ===== Shared diary sync (Google Sheet via Apps Script) =====
+   Local-first: every change saves on the phone, is marked dirty, then pushed. One POST does push + pull.
+   Newest updatedAt wins per massage; deletes travel as tombstones. */
+const SYNC_READY = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(SYNC_URL) && !SYNC_URL.includes("REPLACE_ME");
+let syncing = false, syncAgain = false, syncState = "idle", syncErr = "";
+const stamp = rec => { rec.updatedAt = new Date().toISOString(); return rec; };
+function markDirty(id){ if (!DB.sync.dirty.includes(id)) DB.sync.dirty.push(id); }
+function markDeleted(id){
+  DB.sync.dirty = DB.sync.dirty.filter(x => x !== id);
+  DB.sync.tombs = DB.sync.tombs.filter(t => t.id !== id).concat([{id, at:new Date().toISOString()}]);
+}
+const syncOn = () => SYNC_READY && !!DB.sync.key;
+async function sync(manual = false){
+  if (!syncOn()) { renderSync(); return; }
+  if (syncing) { syncAgain = true; return; }
+  if (!navigator.onLine) { syncState = "offline"; renderSync(); return; }
+  syncing = true; syncState = "busy"; renderSync();
+  const sentDirty = [...DB.sync.dirty], sentTombs = DB.sync.tombs.map(t => ({...t}));
+  const upserts = sentDirty.map(id => DB.sessions.find(s => s.id === id)).filter(Boolean)
+    .concat(sentTombs.map(t => ({id:t.id, deleted:true, updatedAt:t.at})));
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(SYNC_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, signal:ctl.signal,
+      body: JSON.stringify({action:"sync", key:DB.sync.key, upserts, badges:DB.badges})});
+    const d = await r.json();
+    if (!d || !d.ok) throw new Error((d && d.error) || "server");
+    // Clear only what was sent and not changed again while the request was in flight.
+    DB.sync.dirty = DB.sync.dirty.filter(id => {
+      if (!sentDirty.includes(id)) return true;
+      const s = DB.sessions.find(x => x.id === id), sentRec = upserts.find(u => u.id === id);
+      return s && sentRec && s.updatedAt !== sentRec.updatedAt;
+    });
+    DB.sync.tombs = DB.sync.tombs.filter(t => !sentTombs.some(x => x.id === t.id && x.at === t.at));
+    mergeServer(Array.isArray(d.sessions) ? d.sessions : [], d.badges || {});
+    DB.sync.last = Date.now(); syncState = "ok"; syncErr = "";
+    save();
+    if (!S && !RV) { renderHistory(); renderStats(); renderSetup(); }
+    if (manual) toast("Shared diary is up to date 💞");
+  } catch (e) {
+    syncState = e.message === "auth" ? "auth" : "err";
+    syncErr = e.name === "AbortError" ? "timed out" : (e.message || "error");
+    if (manual) toast(syncState === "auth" ? "Wrong passphrase for the shared diary 🔒" : "Couldn't reach the shared diary. Saved on this phone for now.");
+  } finally {
+    clearTimeout(to); syncing = false; renderSync();
+    if (syncAgain) { syncAgain = false; setTimeout(sync, 300); }
+  }
+}
+function validRec(r){ return r && typeof r.id === "string" && typeof r.startedAt === "string" && typeof r.totalSec === "number" && r.actual && typeof r.actual === "object"; }
+function mergeServer(rows, badges){
+  const map = new Map(DB.sessions.map(s => [s.id, s]));
+  const pendingDel = new Set(DB.sync.tombs.map(t => t.id));
+  rows.forEach(r => {
+    if (!r || typeof r.id !== "string" || DB.sync.dirty.includes(r.id) || pendingDel.has(r.id)) return; // local pending change wins
+    if (r.deleted) { map.delete(r.id); return; }
+    if (!validRec(r)) return;
+    r.favorites = Array.isArray(r.favorites) ? r.favorites.filter(a => AREAS[a]) : [];
+    const l = map.get(r.id);
+    if (!l || String(r.updatedAt || "") > String(l.updatedAt || "")) map.set(r.id, r);
+  });
+  pendingDel.forEach(id => map.delete(id));
+  DB.sessions = [...map.values()];
+  for (const [k, v] of Object.entries(badges)) if (BADGES.some(b => b.id === k) && (!DB.badges[k] || String(v) < DB.badges[k])) DB.badges[k] = String(v);
+  checkBadges();
+}
+function connectSync(key){
+  key = String(key || "").trim();
+  if (!key) return;
+  DB.sync.key = key;
+  if (!DB.sync.last) DB.sessions.forEach(s => { if (!s.updatedAt) s.updatedAt = s.endedAt || s.startedAt; markDirty(s.id); }); // first connect: upload this phone's history
+  save(); sync(true);
+}
+function setupLink(){ return location.origin + location.pathname + "#key=" + encodeURIComponent(DB.sync.key); }
+function renderSync(){
+  const dot = $("#syncDot"), card = $("#syncCard");
+  const waiting = DB.sync.dirty.length + DB.sync.tombs.length;
+  let ball = "", line = "";
+  if (!SYNC_READY) { ball = ""; line = "Not set up yet. Randy needs to add the Google Sheet link."; }
+  else if (!DB.sync.key) { ball = "⚪"; line = "Not connected on this phone."; }
+  else if (syncState === "busy") { ball = "🟡"; line = "Syncing…"; }
+  else if (syncState === "auth") { ball = "🔴"; line = "Wrong passphrase. Ask Randy for the setup link."; }
+  else if (syncState === "err" || syncState === "offline") { ball = "🟡"; line = `Can't reach the shared diary${syncState === "offline" ? " (offline)" : ""}. ${waiting ? waiting + " change" + (waiting>1?"s":"") + " saved on this phone, will send later." : "Everything is saved on this phone."}`; }
+  else if (DB.sync.last) { ball = waiting ? "🟡" : "🟢"; line = `${waiting ? waiting + " change" + (waiting>1?"s":"") + " waiting · " : "In sync · "}last synced ${new Date(DB.sync.last).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}`; }
+  else { ball = "🟡"; line = "Connected, waiting for the first sync."; }
+
+  dot.classList.toggle("hide", !SYNC_READY);
+  dot.textContent = ball ? `${ball} ${DB.sync.key ? "synced" : "sync"}` : "";
+  if (syncState === "busy") dot.textContent = "🟡 syncing";
+  else if (DB.sync.key && ball !== "🟢") dot.textContent = `${ball} sync`;
+
+  if (!card) return;
+  if (!SYNC_READY) { card.innerHTML = `<p class="small muted" style="margin:0">${esc(line)}</p>`; return; }
+  if (!DB.sync.key) {
+    card.innerHTML = `<p class="small muted" style="margin:0 0 10px">Connect this phone so both of you share one diary, saved to Randy's Google Drive. Your massages from this phone come along.</p>
+      <input class="txt" id="syncKey" type="password" autocomplete="off" placeholder="Shared passphrase">
+      <div class="btnrow"><button class="ghost" id="syncConnect">💞 Connect</button></div>`;
+    return;
+  }
+  card.innerHTML = `<p style="margin:0;font-weight:700">${ball} <span id="syncLine"></span></p>
+    <div class="btnrow"><button class="ghost sm" id="syncNow">🔄 Sync now</button><button class="ghost sm" id="syncLink">🔗 Copy setup link</button></div>
+    <div class="btnrow"><button class="ghost sm" id="syncOff">Disconnect this phone</button></div>`;
+  $("#syncLine").textContent = line;
+}
+
+/* ===== Setup state ===== */
+const D = DB.draft;
+let popArea = null;
+function allocate(total, heat){
+  const sel = ORDER.filter(a => heat[a] > 0);
+  const n = sel.length;
+  if (!n) return {alloc:{}, unit:5, ok:false, reason:"empty"};
+  // Prefer 5-min blocks, but only when there is room for the heat levels to show; else 2- or 1-min blocks.
+  const varied = new Set(sel.map(a => heat[a])).size > 1;
+  const need = varied ? Math.ceil(n * 1.5) : n;
+  let units = [5,2,1].filter(u => Math.floor(total/u) >= need);
+  if (!units.length) units = [5,2,1].filter(u => Math.floor(total/u) >= n);
+  if (!units.length) return {alloc:{}, unit:1, ok:false, reason:"toomany"};
+  let best = null;
+  for (const unit of units) {
+    const r = splitBlocks(total, unit, sel, heat);
+    if (!best || r.unfair < best.unfair) best = r;
+    if (r.unfair === 0) break;
+  }
+  return {alloc:best.alloc, unit:best.unit, ok:true};
+}
+function splitBlocks(total, unit, sel, heat){
+  const blocks = Math.floor(total/unit), leftoverMin = total - blocks*unit;
+  // Sainte-Lague by heat group: equal heat gets equal time; every area gets at least one block.
+  const groups = [3,2,1].map(h => ({w:HEAT_W[h], ids:sel.filter(a => heat[a] === h), b:1})).filter(g => g.ids.length);
+  let rem = blocks - sel.length;
+  while (rem > 0) {
+    const g = groups.filter(g => g.ids.length <= rem).sort((x,y) => y.w/(2*y.b+1) - x.w/(2*x.b+1))[0];
+    if (!g) break;
+    g.b++; rem -= g.ids.length;
+  }
+  const alloc = {};
+  groups.forEach(g => g.ids.forEach(a => alloc[a] = g.b * unit));
+  const unfair = (groups[0].ids.length > 1 ? rem * unit : 0) + (leftoverMin && groups[0].ids.length > 1 ? leftoverMin : 0);
+  const top = groups[0].ids; let k = 0;
+  while (rem > 0) { alloc[top[k++ % top.length]] += unit; rem--; }
+  if (leftoverMin) alloc[top[0]] += leftoverMin;
+  return {alloc, unit, unfair};
+}
+const assigned = () => ORDER.reduce((s,a)=> s + (D.minutes[a]||0), 0);
+function trimTime(){
+  let over = assigned() - D.total;
+  for (let i = ORDER.length - 1; i >= 0 && over > 0; i--) {
+    const a = ORDER[i];
+    while ((D.minutes[a]||0) > 0 && over > 0) { D.minutes[a] -= 5; over -= 5; }
+    if (D.minutes[a] <= 0) delete D.minutes[a];
+  }
+}
+function currentPlan(){
+  if (D.mode === "heat") { const r = allocate(D.total, D.heat); return {mins:r.alloc, ok:r.ok, unit:r.unit, reason:r.reason}; }
+  const sum = assigned();
+  return {mins:Object.fromEntries(ORDER.filter(a=>D.minutes[a]>0).map(a=>[a, D.minutes[a]])), ok: sum === D.total && sum > 0, reason: sum === 0 ? "empty" : (sum < D.total ? "short" : "")};
+}
+function tapArea(a){
+  popArea = a;
+  if (D.mode === "heat") { D.heat[a] = ((D.heat[a]||0) + 1) % 4; if (!D.heat[a]) delete D.heat[a]; }
+  else {
+    if (assigned() + 5 > D.total) { toast("All minutes are spoken for. Take some from another area 💭"); }
+    else D.minutes[a] = (D.minutes[a]||0) + 5;
+  }
+  save(); renderSetup();
+}
+function setTotal(m){
+  D.total = Math.min(120, Math.max(5, m));
+  if (D.mode === "time") trimTime();
+  save(); renderSetup();
+}
+function setMode(m){
+  if (m === "time" && assigned() === 0) {
+    const r = allocate(D.total, D.heat);
+    if (r.ok) { for (const [a, v] of Object.entries(r.alloc)) { const r5 = Math.round(v/5)*5; if (r5 > 0) D.minutes[a] = r5; } trimTime(); }
+  }
+  D.mode = m; save(); renderSetup();
+}
+
+function renderSetup(){
+  $("#bday").classList.toggle("hide", DB.sessions.length > 0);
+  $("#resumeCard").classList.toggle("hide", !DB.active);
+  const isPreset = [5,10,15].includes(D.total) && !D.customOpen;
+  $$("#presets .pill").forEach(b => b.classList.toggle("on", b.dataset.min === "custom" ? !isPreset : (isPreset && +b.dataset.min === D.total)));
+  $("#customStep").classList.toggle("hide", isPreset);
+  $("#totalVal").textContent = D.total;
+  $$("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === D.mode));
+  $("#modeHint").textContent = D.mode === "heat"
+    ? "Tap an area to warm it up: a little, then more please, then focus here 🔥. Tap again to clear. The minutes split themselves."
+    : "Tap an area to give it 5 minutes. Fine-tune with − and + below.";
+
+  const plan = currentPlan();
+  const maxMin = Math.max(1, ...Object.values(plan.mins));
+  const fill = a => D.mode === "heat" ? HEAT_FILL[D.heat[a]||0] : ramp((D.minutes[a]||0)/maxMin);
+  const glow = a => D.mode === "heat" ? D.heat[a] === 3 : (D.minutes[a]||0) === maxMin && maxMin > 1 && Object.keys(plan.mins).length > 1;
+  $("#map").innerHTML = bodySVG({fill, glow, interactive:true, pop:popArea, label:"Tap body areas"});
+  popArea = null;
+  $("#legend").innerHTML = D.mode === "heat"
+    ? `<span><i style="background:#d9c2f5"></i>a little</span><span><i style="background:#9b4fd1"></i>more please</span><span><i style="background:#d4143c"></i>focus here</span>`
+    : `<span><i style="background:${ramp(.1)}"></i>fewer minutes</span><span><i style="background:${ramp(1)}"></i>most minutes</span>`;
+
+  $("#chips").innerHTML = ORDER.map(a => {
+    const cls = D.mode === "heat" ? (D.heat[a] ? "l" + D.heat[a] : "") : (D.minutes[a] ? "sel" : "");
+    const tail = D.mode === "time" && D.minutes[a] ? ` · ${D.minutes[a]}m` : "";
+    return `<button class="chip ${cls}" data-area="${a}">${AREAS[a].name}${tail}</button>`;
+  }).join("");
+
+  // summary
+  let sum = "";
+  if (D.mode === "heat") {
+    const n = Object.keys(plan.mins).length;
+    if (plan.reason === "toomany") sum = `<div class="banner">That's a lot of love for ${D.total} minutes. Pick fewer areas or add time.</div>`;
+    else if (n) sum = `<div class="row between"><b>${minsLabel(D.total)} · ${n} area${n>1?"s":""}</b><span class="small muted">${plan.unit}-min blocks</span></div>`;
+  } else {
+    const s = assigned(), left = D.total - s;
+    sum = `<div class="row between"><b>${s} of ${D.total} min assigned</b>${left > 0 && s > 0 ? `<button class="ghost sm" id="fillBtn">Fill the rest (+${left})</button>` : (left === 0 && s ? `<span>✅</span>` : "")}</div>
+      <div class="meter"><i style="width:${Math.min(100, s/D.total*100)}%"></i></div>`;
+  }
+  $("#summary").innerHTML = sum;
+  const rows = ORDER.filter(a => plan.mins[a] || (D.mode === "time" && D.minutes[a]));
+  $("#plan").innerHTML = rows.length ? rows.map(a => {
+    const m = plan.mins[a] || 0;
+    const side = FACE_DOWN.has(a) ? "face-down" : "face-up";
+    const ctl = D.mode === "heat"
+      ? `<button class="heatbtn l${D.heat[a]}" data-heat="${a}" aria-label="Change heat for ${AREAS[a].name}">${HEAT_LAB[D.heat[a]]}</button>`
+      : `<div class="mini-step"><button data-dec="${a}" aria-label="Less ${AREAS[a].name}">−</button><button data-inc="${a}" aria-label="More ${AREAS[a].name}">+</button></div>`;
+    return `<div class="pr"><div class="nm">${AREAS[a].name}<small>${side}</small></div>${ctl}<div class="mins">${m}<span class="small muted">m</span></div></div>`;
+  }).join("") : `<div class="empty"><span class="big">👆</span>Tap the body map to choose where you want some love.</div>`;
+  const startBtn = $("#startBtn");
+  startBtn.disabled = !plan.ok;
+  startBtn.textContent = plan.ok ? `Start ${minsLabel(D.total)} massage 💆‍♀️` : (plan.reason === "short" ? `Assign ${D.total - assigned()} more min to start` : "Pick some areas to start");
+}
+
+/* ===== Session engine ===== */
+let S = null, tickT = null, lastIdx = -1;
+const now = () => Date.now();
+function segElapsed(){ return S.accum + (S.running ? (now() - S.runStart) * SPEED : 0); }
+function startSession(){
+  const plan = currentPlan();
+  if (!plan.ok) return;
+  audioInit();
+  const segs = ORDER.filter(a => plan.mins[a] > 0).map(a => ({area:a, sec:plan.mins[a]*60, heat: D.mode === "heat" ? D.heat[a] : 0}));
+  S = {id: "s" + now().toString(36) + Math.random().toString(36).slice(2, 6), startedAt: new Date().toISOString(), plannedMin: D.total, mode: D.mode, plan: plan.mins,
+       segs, idx:0, accum:0, runStart: now(), running:true, actual:{}};
+  DB.active = S; save();
+  openSession();
+  chime("change");
+}
+function openSession(){
+  $("#session").classList.remove("hide");
+  $("#session").classList.toggle("candle", !!DB.settings.candle);
+  document.body.style.overflow = "hidden"; document.body.classList.add("insession");
+  lastIdx = -1;
+  wakeOn();
+  clearInterval(tickT); tickT = setInterval(tick, 250);
+  tick();
+}
+function credit(area, ms){ S.actual[area] = (S.actual[area]||0) + Math.max(0, ms)/1000; }
+function persist(){ S.snapAccum = segElapsed(); S.savedAt = now(); DB.active = S; save(); }
+function advance(carry = 0){
+  S.idx++; S.accum = carry; S.runStart = now();
+  if (S.idx >= S.segs.length) { finish(false); return false; }
+  return true;
+}
+function tick(){
+  if (!S) return;
+  let changed = false;
+  // handle overruns (e.g. screen slept through several areas)
+  while (S && S.idx < S.segs.length) {
+    const seg = S.segs[S.idx], el = segElapsed(), dur = seg.sec * 1000;
+    if (el < dur) break;
+    credit(seg.area, dur);
+    const carry = el - dur;
+    S.running = true; // remain running
+    S.idx++; S.accum = 0; S.runStart = now() - carry / SPEED;
+    changed = true;
+    if (S.idx >= S.segs.length) { finish(false); return; }
+  }
+  if (changed) { chime("change"); persist(); }
+  renderSession();
+}
+function renderSession(){
+  if (!S) return;
+  const seg = S.segs[S.idx], el = segElapsed(), left = seg.sec*1000 - el;
+  const future = S.segs.slice(S.idx+1).reduce((s,x)=>s + x.sec*1000, 0);
+  const totalLeft = left + future;
+  $("#sTime").textContent = fmt(left);
+  const C = 678.58;
+  $("#sRing").style.strokeDashoffset = (C * (1 - Math.max(0, left)/(seg.sec*1000))).toFixed(1);
+  $("#ringwrap").classList.toggle("soon", left < 15000 && S.running);
+  const ends = new Date(now() + totalLeft / SPEED);
+  $("#sTotal").innerHTML = `${fmt(totalLeft)} total left <span>· done ~${ends.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}</span>`;
+  $("#sPaused").classList.toggle("hide", S.running);
+  $("#pauseBtn").innerHTML = S.running ? "⏸<small>pause</small>" : "▶<small>resume</small>";
+  const showFlip = S.idx > 0 && FACE_DOWN.has(S.segs[S.idx-1].area) && !FACE_DOWN.has(seg.area) && el < 45000;
+  if (S.idx !== lastIdx || showFlip !== S._flip) {
+    lastIdx = S.idx; S._flip = showFlip;
+    $("#sStep").textContent = `${S.idx+1} of ${S.segs.length}`;
+    $("#sArea").textContent = AREAS[seg.area].name;
+    const h = $("#sHeat"); h.className = "heatlab" + (seg.heat ? " l" + seg.heat : "");
+    h.textContent = seg.heat ? HEAT_LAB[seg.heat] : `${seg.sec/60} min`;
+    h.classList.toggle("hide", false);
+    $("#sCues").innerHTML = (showFlip ? `<div class="flip">🙃 Flip time! Help her roll over. Take your time, or pause.</div>` : "") +
+      AREAS[seg.area].cues.map(c => c.startsWith("!") ? `<div class="cue av"><i>🚫</i>${esc(c.slice(1))}</div>` : `<div class="cue"><i>🤲</i>${esc(c)}</div>`).join("");
+    let up = "";
+    S.segs.forEach((x, i) => {
+      if (i < S.idx) return;
+      if (i > 0 && i > S.idx && FACE_DOWN.has(S.segs[i-1].area) && !FACE_DOWN.has(x.area)) up += `<div class="u fl">🙃<b>flip</b></div>`;
+      up += `<div class="u ${i === S.idx ? "cur" : ""}">${AREAS[x.area].name}<b>${i === S.idx ? "now" : Math.round(x.sec/60) + " min"}</b></div>`;
+    });
+    up += `<div class="u">🎉<b>done</b></div>`;
+    $("#sUp").innerHTML = up;
+    $("#sUp").scrollLeft = 0;
+  }
+}
+function togglePause(){
+  if (!S) return;
+  audioInit();
+  if (S.running) { S.accum = segElapsed(); S.running = false; }
+  else { S.runStart = now(); S.running = true; wakeOn(); }
+  persist(); renderSession();
+}
+function plusOne(){ if (!S) return; S.segs[S.idx].sec += 60; persist(); renderSession(); toast(`+1 min on ${AREAS[S.segs[S.idx].area].name} 💕`); }
+function skip(){
+  if (!S) return; audioInit();
+  credit(S.segs[S.idx].area, segElapsed());
+  if (advance(0)) { chime("change"); persist(); renderSession(); }
+}
+function back(){
+  if (!S) return; audioInit();
+  const el = segElapsed();
+  credit(S.segs[S.idx].area, el);
+  if (el < 5000 && S.idx > 0) S.idx--;
+  S.accum = 0; S.runStart = now();
+  lastIdx = -1; persist(); renderSession();
+}
+async function endEarly(){
+  if (!S) return;
+  if (!(await ask("End the massage now? Time so far still gets logged.", "End it")) || !S) return;
+  credit(S.segs[S.idx].area, segElapsed());
+  finish(true);
+}
+function closeSession(){
+  clearInterval(tickT); wakeOff();
+  $("#session").classList.add("hide"); document.body.style.overflow = ""; document.body.classList.remove("insession");
+}
+function finish(early){
+  const totalSec = Object.values(S.actual).reduce((a,b)=>a+b, 0);
+  const rec = {id:S.id, startedAt:S.startedAt, endedAt:new Date().toISOString(), plannedMin:S.plannedMin, mode:S.mode, plan:S.plan,
+               actual:Object.fromEntries(Object.entries(S.actual).map(([a,v])=>[a, Math.round(v)])), totalSec:Math.round(totalSec),
+               rating:0, favorites:[], note:"", early};
+  S = null; DB.active = null;
+  closeSession();
+  if (totalSec < 30) { save(); renderAll(); toast("Ended before the first minute. Nothing logged."); return; }
+  stamp(rec);
+  DB.sessions.push(rec); markDirty(rec.id);
+  const fresh = checkBadges();
+  save();
+  chime("end");
+  openReview(rec, fresh);
+}
+
+/* ===== Review ===== */
+let RV = null;
+function openReview(rec, freshBadges){
+  RV = JSON.parse(JSON.stringify(rec));
+  const mins = Math.round(rec.totalSec/60);
+  $("#rvSub").textContent = `${mins} minute${mins === 1 ? "" : "s"} of pure bliss${rec.early ? " (ended a little early)" : ""}. Tell him how he did.`;
+  $("#rvBadges").innerHTML = freshBadges.map(b => `<div class="badge"><span class="ic">${b.ic}</span><b>New badge!</b><small>${b.name}</small></div>`).join("");
+  $("#rvNote").value = RV.note || "";
+  renderReviewBits();
+  $("#review").classList.remove("hide"); $("#review").scrollTop = 0;
+  document.body.style.overflow = "hidden";
+  burst(34);
+}
+const HEART_WORDS = ["Tap the hearts", "Meh", "Nice", "So good", "Amazing", "Pure magic ✨"];
+function renderReviewBits(){
+  $("#rvHearts").innerHTML = [1,2,3,4,5].map(i => `<button data-r="${i}" class="${RV.rating >= i ? "on" : ""}" aria-label="${i} heart${i>1?"s":""}">♥</button>`).join("");
+  $("#rvHeartLab").textContent = HEART_WORDS[RV.rating];
+  $("#rvFavs").innerHTML = ORDER.filter(a => RV.actual[a] > 0).map(a => `<button class="chip ${RV.favorites.includes(a) ? "sel" : ""}" data-fav="${a}">${RV.favorites.includes(a) ? "💖 " : ""}${AREAS[a].name}</button>`).join("");
+}
+function saveReview(){
+  RV.note = $("#rvNote").value.trim();
+  stamp(RV);
+  const i = DB.sessions.findIndex(s => s.id === RV.id);
+  if (i >= 0) DB.sessions[i] = RV; else DB.sessions.push(RV);
+  markDirty(RV.id);
+  const fresh = checkBadges();
+  save();
+  $("#review").classList.add("hide"); document.body.style.overflow = "";
+  RV = null;
+  renderAll(); showTab("history");
+  if (fresh.length) { toast(`New badge: ${fresh.map(b=>b.ic + " " + b.name).join(", ")}`); burst(20, fresh.map(b=>b.ic)); }
+  else toast(syncOn() ? "Saved to your shared diary 💌" : "Saved to your diary 💌");
+  sync();
+}
+
+/* ===== Stats + badges ===== */
+function areaMinutes(list){
+  const m = {}; list.forEach(s => Object.entries(s.actual||{}).forEach(([a,v]) => m[a] = (m[a]||0) + v/60)); return m;
+}
+function weekKey(d){ const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x.getTime(); }
+function weekStreaks(list){
+  const weeks = [...new Set(list.map(s => weekKey(s.startedAt)))].sort((a,b)=>a-b);
+  let best = 0, run = 0, prev = null;
+  const W = 7*864e5;
+  weeks.forEach(w => { run = (prev !== null && Math.round((w-prev)/W) === 1) ? run+1 : 1; best = Math.max(best, run); prev = w; });
+  const thisW = weekKey(new Date());
+  const cur = (prev !== null && (prev === thisW || Math.round((thisW-prev)/W) === 1)) ? run : 0;
+  return {cur, best};
+}
+function heartStreaks(list){
+  let best = 0, run = 0;
+  list.forEach(s => { run = s.rating === 5 ? run+1 : 0; best = Math.max(best, run); });
+  return {cur: run, best};
+}
+function computeStats(){
+  const L = DB.sessions.slice().sort((a,b)=> a.startedAt < b.startedAt ? -1 : 1);
+  const totalMin = L.reduce((s,x)=>s + x.totalSec, 0)/60;
+  const rated = L.filter(s => s.rating > 0);
+  const avg = rated.length ? rated.reduce((s,x)=>s+x.rating, 0)/rated.length : 0;
+  const am = areaMinutes(L);
+  const favCount = {}; L.forEach(s => (s.favorites||[]).forEach(a => favCount[a] = (favCount[a]||0) + 1));
+  const fav = Object.entries(favCount).filter(([a]) => AREAS[a]).sort((a,b)=>b[1]-a[1])[0];
+  const perArea = {};
+  rated.forEach(s => Object.keys(s.actual||{}).forEach(a => { (perArea[a] = perArea[a] || []).push(s.rating); }));
+  const mvpCands = Object.entries(perArea).filter(([a,r]) => AREAS[a] && r.length >= 2).map(([a,r]) => [a, r.reduce((x,y)=>x+y,0)/r.length]).sort((x,y)=> y[1]-x[1] || (am[y[0]]||0)-(am[x[0]]||0));
+  let mvp = null;
+  if (mvpCands.length) mvp = {a:mvpCands[0][0], why:`avg ${mvpCands[0][1].toFixed(1)} ♥`};
+  else { const top = Object.entries(am).filter(([a]) => AREAS[a]).sort((a,b)=>b[1]-a[1])[0]; if (top) mvp = {a:top[0], why:`${Math.round(top[1])} min logged`}; }
+  return {L, totalMin, avg, rated, am, fav, mvp, weeks:weekStreaks(L), hearts:heartStreaks(L)};
+}
+const BADGES = [
+  {id:"first", ic:"🌷", name:"First Touch", how:"Finish your first massage", test:s=>s.L.length>=1},
+  {id:"hour", ic:"⏳", name:"Hour of Power", how:"60 minutes total", test:s=>s.totalMin>=60},
+  {id:"century", ic:"💯", name:"Century Club", how:"100 minutes total", test:s=>s.totalMin>=100},
+  {id:"melted", ic:"🫠", name:"Fully Melted", how:"500 minutes total", test:s=>s.totalMin>=500},
+  {id:"fullhour", ic:"🕐", name:"The Full Spa", how:"One 60-minute massage", test:s=>s.L.some(x=>x.totalSec>=3540)},
+  {id:"perfect", ic:"💖", name:"Perfect 5", how:"Give a 5-heart rating", test:s=>s.L.some(x=>x.rating===5)},
+  {id:"hattrick", ic:"🎩", name:"Hat Trick", how:"Three 5-heart massages in a row", test:s=>s.hearts.best>=3},
+  {id:"ten", ic:"🔟", name:"Ten Out of Ten", how:"10 massages", test:s=>s.L.length>=10},
+  {id:"ritual", ic:"📅", name:"Weekly Ritual", how:"4 weeks in a row", test:s=>s.weeks.best>=4},
+  {id:"feet", ic:"🦶", name:"Foot Fan", how:"30 min of feet, all-time", test:s=>(s.am.feet||0)>=30},
+  {id:"scalp", ic:"☁️", name:"Head in the Clouds", how:"30 min of scalp, all-time", test:s=>(s.am.scalp||0)>=30},
+  {id:"back", ic:"🫶", name:"Got Your Back", how:"60 min of back, all-time", test:s=>((s.am.upperBack||0)+(s.am.lowerBack||0))>=60},
+  {id:"bday", ic:"🎂", name:"Birthday Girl", how:"A massage on Nov 24", test:s=>s.L.some(x=>{const d=new Date(x.startedAt);return d.getMonth()===10&&d.getDate()===24;})},
+  {id:"owl", ic:"🌙", name:"Night Owl", how:"Finish after 10 pm", test:s=>s.L.some(x=>new Date(x.endedAt).getHours()>=22)},
+  {id:"tour", ic:"🗺️", name:"Grand Tour", how:"Every area at least once", test:s=>ORDER.every(a=>(s.am[a]||0)>0)},
+];
+function checkBadges(){
+  const st = computeStats(), fresh = [];
+  BADGES.forEach(b => { if (!DB.badges[b.id] && b.test(st)) { DB.badges[b.id] = new Date().toISOString(); fresh.push(b); } });
+  return fresh;
+}
+const heartsHTML = r => r ? [1,2,3,4,5].map(i => i <= r ? "♥" : `<span class="o">♥</span>`).join("") : `<span class="small muted">not rated</span>`;
+
+function renderStats(){
+  const st = computeStats();
+  if (!st.L.length) {
+    $("#stats").innerHTML = `<div class="card empty"><span class="big">✨</span>Stats unlock after your first massage. Go claim one!</div>`;
+  } else {
+    const maxA = Math.max(1, ...Object.values(st.am));
+    const bars = Object.entries(st.am).filter(([a,m]) => AREAS[a] && m >= 0.5).sort((a,b)=>b[1]-a[1]).slice(0, 6)
+      .map(([a,m]) => `<div class="b"><span>${AREAS[a].name}</span><div class="t"><i style="width:${m/maxA*100}%"></i></div><em>${Math.round(m)}m</em></div>`).join("");
+    $("#stats").innerHTML = `
+      <div class="tiles">
+        <div class="tile"><span class="e">💆‍♀️</span><div class="v">${st.L.length}</div><div class="k">massages</div></div>
+        <div class="tile"><span class="e">⏱</span><div class="v">${Math.round(st.totalMin)}</div><div class="k">minutes of bliss</div></div>
+        <div class="tile"><span class="e">🔥</span><div class="v">${st.weeks.cur}</div><div class="k">week streak · best ${st.weeks.best}</div></div>
+        <div class="tile"><span class="e">💖</span><div class="v">${st.hearts.cur}</div><div class="k">5-heart streak · best ${st.hearts.best}</div></div>
+        <div class="tile"><span class="e">⭐</span><div class="v">${st.avg ? st.avg.toFixed(1) : "–"}</div><div class="k">average hearts</div></div>
+        <div class="tile"><span class="e">💕</span><div class="v" style="font-size:22px">${st.fav ? AREAS[st.fav[0]].name : "–"}</div><div class="k">favorite area${st.fav ? ` · picked ${st.fav[1]}×` : ""}</div></div>
+        <div class="tile wide"><span class="e">🏆</span><div class="k">MVP area</div><div class="v" style="font-size:26px">${st.mvp ? AREAS[st.mvp.a].name : "–"}</div><div class="k">${st.mvp ? st.mvp.why : ""}</div></div>
+      </div>
+      <div class="card"><h3>All-time heatmap</h3><p class="small muted" style="margin:2px 0 6px">Minutes per area across every massage.</p>
+        ${bodySVG({fill:a => ramp((st.am[a]||0)/maxA), label:"All-time heatmap"})}
+        <div class="bars">${bars}</div></div>`;
+  }
+  $("#badges").innerHTML = BADGES.map(b => {
+    const got = DB.badges[b.id];
+    return `<div class="badge ${got ? "" : "locked"}"><span class="ic">${b.ic}</span><b>${b.name}</b><small>${got ? "unlocked " + new Date(got).toLocaleDateString([], {month:"short", day:"numeric"}) : b.how}</small></div>`;
+  }).join("");
+  const sw = (k, label) => `<div class="toggle"><span>${label}</span><button class="sw ${DB.settings[k] ? "on" : ""}" data-set="${k}" role="switch" aria-checked="${!!DB.settings[k]}" aria-label="${label}"></button></div>`;
+  $("#settings").innerHTML = sw("sound", "🔔 Chimes") + sw("vibrate", "📳 Gentle buzz") + sw("candle", "🕯 Candlelight by default");
+  renderSync();
+}
+
+function renderHistory(){
+  const L = DB.sessions.slice().sort((a,b)=> a.startedAt < b.startedAt ? 1 : -1);
+  if (!L.length) { $("#history").innerHTML = `<div class="card empty"><span class="big">💌</span>Your massage diary is empty, for now.<br>After each massage you'll rate it here.</div>`; return; }
+  $("#history").innerHTML = L.map(s => {
+    const d = new Date(s.startedAt);
+    const act = s.actual || {};
+    const maxA = Math.max(1, ...Object.values(act).map(Number).filter(n => n > 0));
+    const favs = (s.favorites||[]).map(a => AREAS[a] ? AREAS[a].name : a).join(", ");
+    const id = esc(s.id);
+    return `<div class="card hist">
+      <div class="mini">${bodySVG({fill:a => ramp((Number(act[a])||0)/maxA), label:"Session heatmap"})}</div>
+      <div class="meta">
+        <div class="small muted">${d.toLocaleDateString([], {weekday:"short", month:"short", day:"numeric"})} · ${d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}</div>
+        <h3>${Math.round(Number(s.totalSec)/60)} min massage${s.early ? " <span class='small muted'>(ended early)</span>" : ""}</h3>
+        <div class="hearts">${heartsHTML(Math.max(0, Math.min(5, Math.round(Number(s.rating)||0))))}</div>
+        ${favs ? `<div class="favs">💖 ${esc(favs)}</div>` : ""}
+        ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
+        <div class="row" style="gap:14px">${!s.rating ? `<button class="del" data-rate="${id}">Rate it</button>` : ""}<button class="del" data-del="${id}">Delete</button></div>
+      </div></div>`;
+  }).join("");
+}
+
+/* ===== Guide ===== */
+function renderGuide(){
+  const basics = [
+    ["🔥","Warm up first",`<p>Warm hands, a warm room, and a towel underneath. Rub your palms together, then rest both hands on her back for a few breaths before you start. That first still touch says "relax".</p>`],
+    ["🌊","Glide (effleurage)",`<p>Long, slow strokes with flat, relaxed palms. Use them to start every area, to spread oil, and to link one move to the next. Toward the heart is the classic direction.</p>`],
+    ["🥖","Kneading",`<p>Scoop the muscle, squeeze, roll, and let go, like kneading dough. Alternate hands in a steady rhythm. Best on shoulders, glutes, thighs and calves.</p>`],
+    ["👍","Thumb work",`<p>Small, slow circles with the pads of your thumbs (not the tips) on the muscle beside the spine, in the palms, and on the soles. Lean in with your body weight instead of squeezing with your hands.</p>`],
+    ["🐢","Pacing",`<p>Go slower than you think, about one stroke per breath. Keep one hand on her at all times, even when you switch moves or grab oil. When the chime rings, finish your stroke and then glide over to the next area.</p>`],
+    ["🎚️","Pressure check-ins",`<p>Ask once early: "1 to 10, where's the pressure?" Then watch her breathing. Harder isn't better. Steady and even feels best. Anything sharp or pinchy means ease off.</p>`],
+    ["🫙","Oil",`<p>About a coin-sized amount at a time, warmed in your palms first, never poured cold onto skin. Add more when your hands start to drag. Keep it off her face and hair unless she says yes.</p>`],
+    ["🌙","Finishing",`<p>Slow everything down for the last minute. Finish with long feather-light strokes, then a still hold with both hands. Let her lie there a moment before talking.</p>`],
+  ];
+  const nogo = `<ul>
+    <li><b>Spine:</b> work the muscles beside it, never the bones.</li>
+    <li><b>Front of the neck</b> and throat. Be gentle on the sides of the neck.</li>
+    <li><b>Eyes</b>, and the soft notch just behind the jaw under the ear.</li>
+    <li><b>Armpits</b>, inner upper arm, and inner elbow.</li>
+    <li><b>Lower back just under the ribs</b> (kidneys): light only.</li>
+    <li><b>Back of the knee</b>, kneecap, and the inner groin crease.</li>
+    <li>Bruises, cuts, rashes, sunburn, and varicose veins: go around them.</li>
+  </ul><p><b>Skip the massage</b> if she has a fever or feels sick. Check with a doctor first after an injury or surgery, or during pregnancy.</p>`;
+  let html = basics.map(([e,t,b],i) => `<details ${i===0?"open":""}><summary><span>${e}</span>${t}</summary><div class="bd">${b}</div></details>`).join("");
+  html += `<details><summary><span>🚫</span>No-go zones</summary><div class="bd">${nogo}</div></details>`;
+  html += `<h2>Area by area</h2>`;
+  html += ORDER.map(a => `<details><summary><span>${FACE_DOWN.has(a) ? "⬇" : "⬆"}</span>${AREAS[a].name} <span class="small muted" style="font-weight:600">${FACE_DOWN.has(a) ? "face-down" : "face-up"}</span></summary><div class="bd"><ul>${AREAS[a].cues.map(c => c.startsWith("!") ? `<li class="avoid">${esc(c.slice(1))}</li>` : `<li>${esc(c)}</li>`).join("")}</ul></div></details>`).join("");
+  $("#guide").innerHTML = html;
+}
+
+/* ===== Export / import ===== */
+function exportJSON(){ return JSON.stringify({app:"massage-minute", version:1, exportedAt:new Date().toISOString(), sessions:DB.sessions, badges:DB.badges, settings:DB.settings}, null, 2); }
+async function doCopy(){
+  try { await navigator.clipboard.writeText(exportJSON()); toast("Log copied. Paste it somewhere safe 📋"); }
+  catch (e) { toast("Couldn't copy on this browser 😕"); }
+}
+function doImport(file){
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!d || !Array.isArray(d.sessions)) throw new Error("bad");
+      const have = new Set(DB.sessions.map(s=>s.id)); let added = 0;
+      d.sessions.forEach(s => {
+        if (validRec(s) && !have.has(s.id)) {
+          s.favorites = Array.isArray(s.favorites) ? s.favorites.filter(a => AREAS[a]) : [];
+          if (!s.updatedAt) s.updatedAt = s.endedAt || s.startedAt;
+          DB.sessions.push(s); markDirty(s.id); added++;
+        }
+      });
+      for (const [k, v] of Object.entries(d.badges || {})) if (BADGES.some(b => b.id === k) && !DB.badges[k]) DB.badges[k] = String(v);
+      checkBadges(); save(); renderAll();
+      toast(`Imported ${added} massage${added===1?"":"s"} 💌`);
+      sync();
+    } catch (e) { toast("That file doesn't look like a Massage Minute log."); }
+  };
+  r.readAsText(file);
+}
+
+/* ===== Tabs + wiring ===== */
+function showTab(t){
+  ["setup","guide","history","stats"].forEach(x => $("#tab-" + x).classList.toggle("hide", x !== t));
+  $$("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  window.scrollTo(0, 0);
+}
+function renderAll(){ renderSetup(); renderHistory(); renderStats(); }
+
+$("nav.tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
+$("#presets").addEventListener("click", e => {
+  const b = e.target.closest(".pill"); if (!b) return;
+  if (b.dataset.min === "custom") { D.customOpen = true; save(); renderSetup(); return; }
+  D.customOpen = false; setTotal(+b.dataset.min);
+});
+$("#customStep").addEventListener("click", e => { const b = e.target.closest("[data-d]"); if (b) { D.customOpen = true; setTotal(D.total + +b.dataset.d); } });
+$("#modeSeg").addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
+$("#map").addEventListener("click", e => { const p = e.target.closest("[data-area]"); if (p) tapArea(p.dataset.area); });
+$("#map").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset.area) { e.preventDefault(); tapArea(e.target.dataset.area); } });
+$("#chips").addEventListener("click", e => { const b = e.target.closest("[data-area]"); if (b) tapArea(b.dataset.area); });
+$("#plan").addEventListener("click", e => {
+  const h = e.target.closest("[data-heat]"), inc = e.target.closest("[data-inc]"), dec = e.target.closest("[data-dec]");
+  if (h) { const a = h.dataset.heat; D.heat[a] = D.heat[a] >= 3 ? 1 : D.heat[a] + 1; }
+  else if (inc) { const a = inc.dataset.inc; if (assigned() + 5 > D.total) { toast("All minutes are spoken for 💭"); return; } D.minutes[a] = (D.minutes[a]||0) + 5; }
+  else if (dec) { const a = dec.dataset.dec; D.minutes[a] = (D.minutes[a]||0) - 5; if (D.minutes[a] <= 0) delete D.minutes[a]; }
+  else return;
+  save(); renderSetup();
+});
+$("#summary").addEventListener("click", e => {
+  if (!e.target.closest("#fillBtn")) return;
+  const left = D.total - assigned();
+  const top = ORDER.filter(a => D.minutes[a]).sort((x,y)=> D.minutes[y]-D.minutes[x])[0];
+  if (top) { D.minutes[top] += left; save(); renderSetup(); toast(`+${left} min to ${AREAS[top].name}`); }
+});
+$("#clearBtn").addEventListener("click", () => { if (D.mode === "heat") D.heat = {}; else D.minutes = {}; save(); renderSetup(); });
+$("#startBtn").addEventListener("click", startSession);
+$("#resumeBtn").addEventListener("click", () => { if (!DB.active) return; S = DB.active; if (S.running) { S.accum = (now() - (S.savedAt||0) < 120000) ? segElapsed() : (S.snapAccum||S.accum); S.running = false; } audioInit(); openSession(); });
+["#musicBtn1","#musicBtn2"].forEach(id => { const a = $(id); a.href = MUSIC_READY ? SPOTIFY_PLAYLIST_URL : "#"; });
+$("#musicBtn1").addEventListener("click", openMusic);
+$("#musicBtn2").addEventListener("click", openMusic);
+$("#themeBtn").addEventListener("click", () => { const on = $("#session").classList.toggle("candle"); DB.settings.candle = on; save(); });
+$("#pauseBtn").addEventListener("click", togglePause);
+$("#plusBtn").addEventListener("click", plusOne);
+$("#skipBtn").addEventListener("click", skip);
+$("#backBtn").addEventListener("click", back);
+$("#endBtn").addEventListener("click", endEarly);
+$("#rvHearts").addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (!b) return; RV.rating = +b.dataset.r; renderReviewBits(); if (RV.rating === 5) burst(14, ["💖","💗"]); });
+$("#rvFavs").addEventListener("click", e => { const b = e.target.closest("[data-fav]"); if (!b) return; const a = b.dataset.fav; RV.favorites = RV.favorites.includes(a) ? RV.favorites.filter(x=>x!==a) : [...RV.favorites, a]; renderReviewBits(); });
+$("#rvSave").addEventListener("click", saveReview);
+$("#history").addEventListener("click", e => {
+  const d = e.target.closest("[data-del]"), r = e.target.closest("[data-rate]");
+  if (d) ask("Delete this massage from the diary? It's removed for both of you.", "Delete").then(ok => { if (!ok) return; const id = d.dataset.del; DB.sessions = DB.sessions.filter(s => s.id !== id); markDeleted(id); save(); renderAll(); sync(); });
+  if (r) { const s = DB.sessions.find(x => x.id === r.dataset.rate); if (s) openReview(s, []); }
+});
+$("#settings").addEventListener("click", e => { const b = e.target.closest("[data-set]"); if (!b) return; DB.settings[b.dataset.set] = !DB.settings[b.dataset.set]; save(); renderStats(); if (b.dataset.set === "sound" && DB.settings.sound) { audioInit(); chime("change"); } });
+$("#syncCard").addEventListener("click", async e => {
+  if (e.target.closest("#syncConnect")) connectSync($("#syncKey").value);
+  else if (e.target.closest("#syncNow")) sync(true);
+  else if (e.target.closest("#syncLink")) {
+    try { await navigator.clipboard.writeText(setupLink()); toast("Setup link copied. Text it to the other phone 🔗"); }
+    catch (err) { toast("Couldn't copy on this browser 😕"); }
+  }
+  else if (e.target.closest("#syncOff")) {
+    if (!(await ask("Disconnect this phone from the shared diary? Massages stay on this phone and in the Sheet.", "Disconnect"))) return;
+    DB.sync = DEFAULT_SYNC(); syncState = "idle"; save(); renderSync();
+  }
+});
+$("#syncCard").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "syncKey") connectSync(e.target.value); });
+$("#syncDot").addEventListener("click", () => { showTab("stats"); setTimeout(() => $("#syncCard").scrollIntoView({behavior:"smooth", block:"center"}), 50); });
+$("#exportBtn").addEventListener("click", doCopy);
+
+$("#importBtn").addEventListener("click", () => $("#importFile").click());
+$("#importFile").addEventListener("change", e => { const f = e.target.files[0]; if (f) doImport(f); e.target.value = ""; });
+$("#resetBtn").addEventListener("click", async () => {
+  const shared = syncOn();
+  if (!(await ask(shared ? "Clear everything on this phone? The shared diary in Google Sheets is not touched, and syncs back after." : "Erase every massage, badge and setting on this phone?", "Erase"))) return;
+  if (!shared && !(await ask("Really? Copy your log first. Erase everything?", "Erase all"))) return;
+  const keep = DB.sync.key;
+  Object.assign(DB, DEFAULT_DB()); Object.assign(D, DB.draft); DB.draft = D; DB.sync.key = keep; save(); renderAll(); toast("Fresh start ✨");
+  sync();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (S) { if (S.running) wakeOn(); tick(); }
+  else if (!RV && DB.sync.last && now() - DB.sync.last > 60000) sync();
+});
+window.addEventListener("online", () => { if (!S && !RV) sync(); });
+document.addEventListener("keydown", e => { if (S && e.code === "Space" && e.target.tagName !== "TEXTAREA" && e.target.tagName !== "INPUT") { e.preventDefault(); togglePause(); } });
+setInterval(() => { if (S) persist(); }, 5000);
+
+/* ===== Boot ===== */
+(function readSetupLink(){
+  const m = location.hash.match(/(?:^#|&)key=([^&]+)/);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search); // keep the passphrase out of the address bar
+  try { const k = decodeURIComponent(m[1]); if (k && k !== DB.sync.key) { DB.sync.key = ""; connectSync(k); } } catch (e) {}
+})();
+if (!storageOK) $("#storeWarn").classList.remove("hide");
+if (SPEED > 1) { $("#speedtag").textContent = `⚡ test speed ×${SPEED}`; $("#speedtag").classList.remove("hide"); }
+renderGuide(); renderAll();
+if (syncOn()) sync();
+</script>
+</body>
+</html>
